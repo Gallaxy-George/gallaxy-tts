@@ -3,226 +3,112 @@ import Carbon
 import QuartzCore
 import SwiftUI
 
+// Grow the panel before sliding out, shrink it only after sliding in. Keeping
+// the deck outside the animated subtree also keeps AppKit's slider stationary.
+private struct DrawerWing: View {
+    typealias Layout = GallaxyTTSWidgetViewModel
+    @ObservedObject var viewModel: Layout
+    let side: SpeakerRackSide
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var phase = Phase.resting
+    private enum Phase { case resting, opening, closing }
+
+    private var expanded: Bool {
+        side == .left ? viewModel.leftDrawerExpanded : viewModel.rightDrawerExpanded
+    }
+
+    private var motion: Animation {
+        .timingCurve(0.2, 0.78, 0.24, 1, duration: Layout.drawerAnimationDuration)
+    }
+
+    var body: some View {
+        let width = Layout.sideSpeakerWidth
+        let overlap = Layout.interSectionOverlap
+        let delta = Layout.drawerWidthDelta
+        let left = side == .left
+        ZStack(alignment: .topLeading) {
+            if expanded {
+                Group {
+                    if left {
+                        VoiceProviderPanel()
+                    } else {
+                        SlideoutRackPanel(viewModel: viewModel)
+                    }
+                }
+                .frame(width: Layout.drawerPanelWidth, height: Layout.drawerPanelHeight)
+                .offset(x: left ? width - overlap : -delta)
+                .allowsHitTesting(phase == .resting)
+                .accessibilityHidden(phase != .resting)
+
+                DrawerSpeakerJoinSeal(side: side)
+                    .frame(width: overlap + 2, height: Layout.drawerPanelHeight)
+                    .offset(x: left ? width - overlap - 1 : -1)
+                    .allowsHitTesting(false)
+            }
+            SideSpeakerRack(
+                side: side,
+                expanded: expanded && phase == .resting,
+                meter: viewModel.meter,
+                panelLabel: left ? "Voice Panel" : "Clips and Hotkey Panel",
+                toggleAction: toggle
+            )
+            .frame(width: width, height: Layout.drawerPanelHeight)
+        }
+        .frame(width: width, height: Layout.drawerPanelHeight, alignment: .topLeading)
+        .offset(x: phase == .resting ? 0 : (left ? delta : -delta))
+        .task(id: phase) {
+            switch phase {
+            case .resting:
+                break
+            case .opening:
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                withAnimation(motion) { phase = .resting }
+            case .closing:
+                // A second click cancels this task and reverses the slide.
+                do { try await Task.sleep(for: .seconds(Layout.drawerAnimationDuration)) }
+                catch { return }
+                guard !Task.isCancelled else { return }
+                phase = .resting
+                viewModel.setDrawerExpanded(side, false)
+            }
+        }
+    }
+
+    private func toggle() {
+        if reduceMotion || phase == .opening {
+            phase = .resting
+            viewModel.setDrawerExpanded(side, !expanded)
+        } else if expanded {
+            withAnimation(motion) { phase = phase == .closing ? .resting : .closing }
+        } else {
+            phase = .opening
+            viewModel.setDrawerExpanded(side, true)
+        }
+    }
+}
+
 struct GallaxyTTSWidgetView: View {
     @ObservedObject var viewModel: GallaxyTTSWidgetViewModel
-    @State private var leftDrawerMotionOffset: CGFloat = 0
-    @State private var rightDrawerMotionOffset: CGFloat = 0
-    @State private var leftDrawerAnimating = false
-    @State private var rightDrawerAnimating = false
-
-    private let drawerAnimation = Animation.timingCurve(
-        0.22,
-        0.86,
-        0.24,
-        1.0,
-        duration: GallaxyTTSWidgetViewModel.drawerAnimationDuration
-    )
+    private typealias Layout = GallaxyTTSWidgetViewModel
 
     var body: some View {
         GeometryReader { geometry in
-            let scale = widgetScale(for: geometry.size)
-
-            widgetBody
-                .scaleEffect(scale, anchor: .center)
-                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .center)
+            let width = viewModel.widgetWidth
+            let mainX = Layout.sideSpeakerWidth - Layout.interSectionOverlap
+                + (viewModel.leftDrawerExpanded ? Layout.drawerWidthDelta : 0)
+            ZStack(alignment: .leading) {
+                DrawerWing(viewModel: viewModel, side: .left)
+                DrawerWing(viewModel: viewModel, side: .right)
+                    .offset(x: width - Layout.sideSpeakerWidth)
+                mainDeck.offset(x: mainX)
+            }
+            .frame(width: width, height: Layout.widgetHeight, alignment: .leading)
+            .scaleEffect(widgetScale(for: geometry.size))
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .overlay(WindowResizeOverlay())
-        .frame(
-            minWidth: viewModel.widgetWidth * GallaxyTTSWidgetViewModel.minimumWidgetScale,
-            minHeight: GallaxyTTSWidgetViewModel.widgetHeight * GallaxyTTSWidgetViewModel.minimumWidgetScale
-        )
-    }
-
-    private var widgetBody: some View {
-        let leftDelta = viewModel.leftDrawerExpanded ? GallaxyTTSWidgetViewModel.drawerWidthDelta : 0
-        let rightDelta = viewModel.rightDrawerExpanded ? GallaxyTTSWidgetViewModel.drawerWidthDelta : 0
-        let mainX = GallaxyTTSWidgetViewModel.sideSpeakerWidth
-            - GallaxyTTSWidgetViewModel.interSectionOverlap
-            + leftDelta
-        let mainY = (GallaxyTTSWidgetViewModel.widgetHeight - CGFloat(330)) / 2
-        let drawerY = (GallaxyTTSWidgetViewModel.widgetHeight - GallaxyTTSWidgetViewModel.drawerPanelHeight) / 2
-        let leftSpeakerX = GallaxyTTSWidgetViewModel.sideSpeakerWidth / 2
-        let rightSpeakerX = mainX
-            + GallaxyTTSWidgetViewModel.mainDeckWidth
-            - GallaxyTTSWidgetViewModel.interSectionOverlap
-            + rightDelta
-            + GallaxyTTSWidgetViewModel.sideSpeakerWidth / 2
-        let leftDrawerX = mainX
-            + GallaxyTTSWidgetViewModel.interSectionOverlap
-            - GallaxyTTSWidgetViewModel.drawerPanelWidth
-        let rightDrawerX = mainX
-            + GallaxyTTSWidgetViewModel.mainDeckWidth
-            - GallaxyTTSWidgetViewModel.interSectionOverlap
-        let leftSpeakerMinX = leftSpeakerX - GallaxyTTSWidgetViewModel.sideSpeakerWidth / 2
-        let rightSpeakerMinX = rightSpeakerX - GallaxyTTSWidgetViewModel.sideSpeakerWidth / 2
-
-        return ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                VoiceProviderPanel()
-                    .frame(
-                        width: GallaxyTTSWidgetViewModel.drawerPanelWidth,
-                        height: GallaxyTTSWidgetViewModel.drawerPanelHeight
-                    )
-                    .offset(
-                        x: leftDrawerX + (viewModel.leftDrawerExpanded ? 0 : GallaxyTTSWidgetViewModel.drawerWidthDelta),
-                        y: drawerY
-                    )
-                    .allowsHitTesting(viewModel.leftDrawerExpanded && !leftDrawerAnimating)
-                    .zIndex(1)
-
-                DrawerSpeakerJoinSeal(side: .left)
-                    .frame(
-                        width: GallaxyTTSWidgetViewModel.interSectionOverlap + 2,
-                        height: GallaxyTTSWidgetViewModel.drawerPanelHeight
-                    )
-                    .offset(
-                        x: leftSpeakerMinX + GallaxyTTSWidgetViewModel.sideSpeakerWidth - GallaxyTTSWidgetViewModel.interSectionOverlap - 1,
-                        y: drawerY
-                    )
-                    .opacity(viewModel.leftDrawerExpanded ? 1 : 0)
-                    .zIndex(1.5)
-
-                SideSpeakerRack(
-                    side: .left,
-                    expanded: viewModel.leftDrawerExpanded,
-                    speakerLevel: viewModel.speakerLevel,
-                    panelLabel: "Voice Model Panel",
-                    toggleAction: toggleLeftDrawer
-                )
-                .frame(
-                    width: GallaxyTTSWidgetViewModel.sideSpeakerWidth,
-                    height: GallaxyTTSWidgetViewModel.drawerPanelHeight
-                )
-                .position(
-                    x: leftSpeakerX,
-                    y: drawerY + GallaxyTTSWidgetViewModel.drawerPanelHeight / 2
-                )
-                .zIndex(2)
-            }
-            .offset(x: leftDrawerMotionOffset)
-            .zIndex(2)
-
-            mainDeck
-                .offset(x: mainX, y: mainY)
-                .zIndex(3)
-                .transaction { transaction in
-                    transaction.animation = nil
-                }
-                .animation(nil, value: viewModel.leftDrawerExpanded)
-                .animation(nil, value: viewModel.rightDrawerExpanded)
-
-            ZStack(alignment: .topLeading) {
-                SlideoutRackPanel(viewModel: viewModel)
-                    .frame(
-                        width: GallaxyTTSWidgetViewModel.drawerPanelWidth,
-                        height: GallaxyTTSWidgetViewModel.drawerPanelHeight
-                    )
-                    .offset(
-                        x: rightDrawerX - (viewModel.rightDrawerExpanded ? 0 : GallaxyTTSWidgetViewModel.drawerWidthDelta),
-                        y: drawerY
-                    )
-                    .allowsHitTesting(viewModel.rightDrawerExpanded && !rightDrawerAnimating)
-                    .zIndex(1)
-
-                DrawerSpeakerJoinSeal(side: .right)
-                    .frame(
-                        width: GallaxyTTSWidgetViewModel.interSectionOverlap + 2,
-                        height: GallaxyTTSWidgetViewModel.drawerPanelHeight
-                    )
-                    .offset(
-                        x: rightSpeakerMinX - 1,
-                        y: drawerY
-                    )
-                    .opacity(viewModel.rightDrawerExpanded ? 1 : 0)
-                    .zIndex(1.5)
-
-                SideSpeakerRack(
-                    side: .right,
-                    expanded: viewModel.rightDrawerExpanded,
-                    speakerLevel: viewModel.speakerLevel,
-                    panelLabel: "Side Panel",
-                    toggleAction: toggleRightDrawer
-                )
-                .frame(
-                    width: GallaxyTTSWidgetViewModel.sideSpeakerWidth,
-                    height: GallaxyTTSWidgetViewModel.drawerPanelHeight
-                )
-                .position(
-                    x: rightSpeakerX,
-                    y: drawerY + GallaxyTTSWidgetViewModel.drawerPanelHeight / 2
-                )
-                .zIndex(2)
-            }
-            .offset(x: rightDrawerMotionOffset)
-            .zIndex(2)
-        }
-        .frame(width: viewModel.widgetWidth, height: GallaxyTTSWidgetViewModel.widgetHeight, alignment: .leading)
-    }
-
-    private func toggleLeftDrawer() {
-        guard !leftDrawerAnimating else { return }
-        leftDrawerAnimating = true
-
-        if viewModel.leftDrawerExpanded {
-            withAnimation(drawerAnimation) {
-                leftDrawerMotionOffset = GallaxyTTSWidgetViewModel.drawerWidthDelta
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + GallaxyTTSWidgetViewModel.drawerAnimationDuration) {
-                withTransaction(Transaction(animation: nil)) {
-                    viewModel.setLeftDrawerExpanded(false)
-                    leftDrawerMotionOffset = 0
-                    leftDrawerAnimating = false
-                }
-            }
-        } else {
-            withTransaction(Transaction(animation: nil)) {
-                viewModel.setLeftDrawerExpanded(true)
-                leftDrawerMotionOffset = GallaxyTTSWidgetViewModel.drawerWidthDelta
-            }
-            DispatchQueue.main.async {
-                withAnimation(drawerAnimation) {
-                    leftDrawerMotionOffset = 0
-                }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + GallaxyTTSWidgetViewModel.drawerAnimationDuration) {
-                withTransaction(Transaction(animation: nil)) {
-                    leftDrawerAnimating = false
-                }
-            }
-        }
-    }
-
-    private func toggleRightDrawer() {
-        guard !rightDrawerAnimating else { return }
-        rightDrawerAnimating = true
-
-        if viewModel.rightDrawerExpanded {
-            withAnimation(drawerAnimation) {
-                rightDrawerMotionOffset = -GallaxyTTSWidgetViewModel.drawerWidthDelta
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + GallaxyTTSWidgetViewModel.drawerAnimationDuration) {
-                withTransaction(Transaction(animation: nil)) {
-                    viewModel.setRightDrawerExpanded(false)
-                    rightDrawerMotionOffset = 0
-                    rightDrawerAnimating = false
-                }
-            }
-        } else {
-            withTransaction(Transaction(animation: nil)) {
-                viewModel.setRightDrawerExpanded(true)
-                rightDrawerMotionOffset = -GallaxyTTSWidgetViewModel.drawerWidthDelta
-            }
-            DispatchQueue.main.async {
-                withAnimation(drawerAnimation) {
-                    rightDrawerMotionOffset = 0
-                }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + GallaxyTTSWidgetViewModel.drawerAnimationDuration) {
-                withTransaction(Transaction(animation: nil)) {
-                    rightDrawerAnimating = false
-                }
-            }
-        }
+        .ignoresSafeArea()
     }
 
     private var mainDeck: some View {
@@ -241,15 +127,23 @@ struct GallaxyTTSWidgetView: View {
 
                     VStack(alignment: .leading, spacing: 7) {
                         HStack {
+                            Circle()
+                                .fill(viewModel.status == "Ready" ? Color(red: 0.57, green: 0.80, blue: 0.59) : GallaxyBrand.brandMaroonReadable)
+                                .frame(width: 6, height: 6)
                             Text(viewModel.activityLabel)
-                                .font(GallaxyBrand.displayFont(size: 10, weight: .bold))
-                                .foregroundStyle(GallaxyBrand.brandMaroonReadable)
+                                .foregroundStyle(GallaxyBrand.textMain)
                             Spacer()
+                            Text("KOKORO 82M")
+                                .foregroundStyle(GallaxyBrand.textMuted)
                         }
+                        .font(GallaxyBrand.displayFont(size: 11, weight: .bold))
+                        .padding(.horizontal, 4)
 
                         Group {
                             if !viewModel.caption.isEmpty {
                                 SpeechCaptionView(text: viewModel.caption)
+                            } else if viewModel.consoleLines.isEmpty {
+                                WelcomeDisplay(shortcut: viewModel.shortcutLabel)
                             } else {
                                 TerminalConsoleView(
                                     lines: viewModel.consoleLines,
@@ -259,6 +153,8 @@ struct GallaxyTTSWidgetView: View {
                             }
                         }
                         .frame(height: 196)
+                        .overlay(WindowDragSurface())
+                        .help("Drag to move the widget")
                     }
                     .padding(10)
                 }
@@ -270,6 +166,7 @@ struct GallaxyTTSWidgetView: View {
 
                         GallaxyStopButton(
                             active: viewModel.isPaused,
+                            canPause: viewModel.status == "Speaking",
                             action: viewModel.stop
                         )
 
@@ -307,8 +204,6 @@ struct GallaxyTTSWidgetView: View {
     private func widgetScale(for size: CGSize) -> CGFloat {
         let widthScale = size.width / max(1, viewModel.widgetWidth)
         let heightScale = size.height / GallaxyTTSWidgetViewModel.widgetHeight
-        let rawScale = GallaxyTTSWidgetViewModel.clampedWidgetScale(min(widthScale, heightScale))
-        let snappedScale = (rawScale * 20).rounded(.toNearestOrAwayFromZero) / 20
-        return GallaxyTTSWidgetViewModel.clampedWidgetScale(snappedScale)
+        return Layout.clampedWidgetScale(min(widthScale, heightScale))
     }
 }

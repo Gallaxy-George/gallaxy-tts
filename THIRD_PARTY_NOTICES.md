@@ -14,14 +14,10 @@ The bundled font files are licensed under the SIL Open Font License 1.1. The
 app and repository include the required copyright notices and license text in
 `Resources/Fonts/OFL-1.1.txt`.
 
-## Optional downloaded assets
+## Downloaded speech assets
 
 These are intentionally not committed to Git:
 
-- Kokoro MLX runtime and model files installed by `scripts/download_kokoro_assets.sh`
+- Kokoro MLX runtime, model files and the spaCy English language pack installed by `scripts/download_kokoro_assets.sh`
 
 Users download those assets locally by running the setup scripts. Review the upstream licenses for any third-party model/runtime before redistributing a prebuilt app bundle that includes them.
-
-## Cloud services
-
-ElevenLabs support requires each user to provide their own API key. No ElevenLabs key is bundled with this repository.

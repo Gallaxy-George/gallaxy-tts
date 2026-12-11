@@ -7,22 +7,40 @@ struct GallaxyHoverGlow: ViewModifier {
     let radius: CGFloat
     let scale: CGFloat
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(hovering ? scale : 1)
+            .scaleEffect(hovering && !reduceMotion ? scale : 1)
             .shadow(
                 color: GallaxyBrand.brandMaroonReadable.opacity(hovering ? 0.46 : 0),
                 radius: hovering ? radius : 0,
                 x: 0,
                 y: hovering ? 2 : 0
             )
-            .animation(.easeOut(duration: 0.12), value: hovering)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
             .onHover { hovering = $0 }
     }
 }
 
+private struct PressFeedback: ViewModifier {
+    let pressed: Bool
+    let scale: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed && !reduceMotion ? scale : 1)
+            .brightness(pressed ? 0.07 : 0)
+            .animation(reduceMotion ? nil : .easeOut(duration: pressed ? 0.055 : 0.13), value: pressed)
+    }
+}
+
 extension View {
+    func pressFeedback(_ pressed: Bool, scale: CGFloat) -> some View {
+        modifier(PressFeedback(pressed: pressed, scale: scale))
+    }
+
     func gallaxyHoverGlow(radius: CGFloat, scale: CGFloat) -> some View {
         modifier(GallaxyHoverGlow(radius: radius, scale: scale))
     }
@@ -48,8 +66,8 @@ struct GallaxySpeedControl: NSViewRepresentable {
 
     func updateNSView(_ nsView: GallaxySpeedSliderControl, context: Context) {
         context.coordinator.parent = self
-        nsView.minimumValue = range.lowerBound
-        nsView.maximumValue = range.upperBound
+        if nsView.minimumValue != range.lowerBound { nsView.minimumValue = range.lowerBound }
+        if nsView.maximumValue != range.upperBound { nsView.maximumValue = range.upperBound }
         nsView.setSpeedValue(value, notify: false)
     }
 
@@ -106,10 +124,7 @@ final class GallaxySpeedSliderControl: NSControl {
 
     func setSpeedValue(_ nextValue: Double, notify: Bool) {
         let clamped = min(maximumValue, max(minimumValue, nextValue))
-        guard abs(clamped - speedValue) > 0.0001 else {
-            updateAccessibilityValue()
-            return
-        }
+        guard abs(clamped - speedValue) > 0.0001 else { return }
 
         speedValue = clamped
         needsDisplay = true
@@ -295,22 +310,25 @@ struct GallaxyPlayButton: View {
         .gallaxyHoverGlow(radius: 7, scale: 1.045)
         .keyboardShortcut(.return, modifiers: [])
         .accessibilityLabel("Play")
+        .help("Read copied text or resume playback")
     }
 }
 
 struct GallaxyStopButton: View {
     let active: Bool
+    let canPause: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "stop.fill")
+            Image(systemName: canPause ? "pause.fill" : "stop.fill")
                 .font(.system(size: 16, weight: .black))
                 .frame(width: 38, height: 38)
         }
         .buttonStyle(RetroStopButtonStyle(active: active))
         .gallaxyHoverGlow(radius: 5, scale: 1.04)
-        .accessibilityLabel("Stop")
+        .accessibilityLabel(canPause ? "Pause" : "Stop")
+        .help(canPause ? "Pause playback" : "Stop playback")
     }
 }
 
@@ -539,7 +557,7 @@ struct RetroStopButtonStyle: ButtonStyle {
                     .stroke(active ? GallaxyBrand.brandMaroonReadable.opacity(0.48) : GallaxyBrand.borderSubtle, lineWidth: 1.2)
             )
             .shadow(color: GallaxyBrand.brandMaroon.opacity(configuration.isPressed ? 0.16 : 0.32), radius: configuration.isPressed ? 1 : 4, x: 0, y: configuration.isPressed ? 1 : 2)
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .pressFeedback(configuration.isPressed, scale: 0.96)
     }
 }
 
@@ -555,7 +573,7 @@ struct RetroPinButtonStyle: ButtonStyle {
                     .stroke(active ? GallaxyBrand.brandMaroonReadable.opacity(0.62) : GallaxyBrand.textMain.opacity(0.24), lineWidth: 1)
             )
             .shadow(color: active ? GallaxyBrand.brandMaroonReadable.opacity(0.24) : .clear, radius: 4, x: 0, y: 1)
-            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .pressFeedback(configuration.isPressed, scale: 0.92)
     }
 }
 
@@ -567,7 +585,7 @@ struct RetroRoundButtonStyle: ButtonStyle {
             .overlay(Circle().stroke(GallaxyBrand.textMain.opacity(0.22), lineWidth: 1.5))
             .shadow(color: GallaxyBrand.brandMaroonReadable.opacity(configuration.isPressed ? 0.12 : 0.34), radius: configuration.isPressed ? 1 : 6, x: 0, y: configuration.isPressed ? 1 : 3)
             .shadow(color: .black.opacity(configuration.isPressed ? 0.2 : 0.5), radius: configuration.isPressed ? 1 : 4, x: 0, y: configuration.isPressed ? 1 : 3)
-            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+            .pressFeedback(configuration.isPressed, scale: 0.94)
     }
 }
 
@@ -580,6 +598,6 @@ struct RetroTransportButtonStyle: ButtonStyle {
                     .fill(configuration.isPressed ? Color.gray.opacity(0.45) : Color.black.opacity(0.32))
             )
             .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 1))
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .pressFeedback(configuration.isPressed, scale: 0.96)
     }
 }

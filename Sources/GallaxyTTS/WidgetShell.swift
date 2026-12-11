@@ -206,7 +206,7 @@ struct DrawerSpeakerJoinSeal: View {
 struct SideSpeakerRack: View {
     let side: SpeakerRackSide
     var expanded = false
-    var speakerLevel = 0.0
+    let meter: SpeakerMeter
     var panelLabel = "Side Panel"
     var toggleAction: (() -> Void)?
 
@@ -245,38 +245,28 @@ struct SideSpeakerRack: View {
                         .clipShape(wingShape)
                 )
 
-            VStack(spacing: 10) {
-                SpeakerCone(size: 64, level: speakerLevel)
-                SpeakerCone(size: 58, level: speakerLevel * 0.82)
-                SpeakerCone(size: 52, level: speakerLevel * 0.66)
-            }
+            SpeakerStack(meter: meter)
             .offset(x: side == .left ? -4 : 4, y: 1)
 
             if let toggleAction {
                 Button(action: toggleAction) {
-                    Image(systemName: chevronName)
+                    Image(systemName: side == .left ? "chevron.left" : "chevron.right")
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
                         .font(.system(size: 13, weight: .black))
                         .frame(width: 28, height: 42)
                 }
                 .buttonStyle(SpeakerChevronButtonStyle(active: expanded))
-                .offset(x: side == .left ? -43 : 43, y: 1)
+                .gallaxyHoverGlow(radius: 4, scale: 1.08)
+                .offset(x: side == .left ? -40 : 40, y: 1)
                 .accessibilityLabel(expanded ? "Collapse \(panelLabel)" : "Expand \(panelLabel)")
                 .help(expanded ? "Collapse \(panelLabel.lowercased())" : "Expand \(panelLabel.lowercased())")
             } else {
                 Image(systemName: side == .left ? "chevron.left" : "chevron.right")
                     .font(.system(size: 13, weight: .black))
                     .foregroundStyle(GallaxyBrand.textMain.opacity(0.5))
-                    .offset(x: side == .left ? -43 : 43, y: 1)
+                    .gallaxyHoverGlow(radius: 4, scale: 1.08)
+                .offset(x: side == .left ? -40 : 40, y: 1)
             }
-        }
-    }
-
-    private var chevronName: String {
-        switch side {
-        case .left:
-            return expanded ? "chevron.right" : "chevron.left"
-        case .right:
-            return expanded ? "chevron.left" : "chevron.right"
         }
     }
 }

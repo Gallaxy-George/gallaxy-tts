@@ -1,11 +1,18 @@
 # Direct runtime dependencies are pinned so a fresh setup cannot silently
-# switch to an unreviewed release. Security-sensitive transitive packages are
-# constrained to versions that include the July 2026 advisory fixes.
-mlx-audio[tts]==0.4.4
-misaki[en]==0.9.4
+# switch to an unreviewed release. Kokoro uses the core MLX Audio
+# package. The TTS extra adds other voices and their image dependencies.
+mlx-audio==0.4.4
+# Install only the English dependencies used by Kokoro's small spaCy
+# pipeline. The full misaki[en] extra loads unused transformer and Torch
+# backends in the speech worker on every launch.
+misaki==0.9.4
+espeakng-loader==0.2.4
+num2words==0.5.14
+phonemizer-fork==3.3.2
+spacy==3.8.14
 soundfile==0.14.0
-pillow==12.3.0
-setuptools==83.0.0
-torch==2.13.0
+setuptools==84.1.0
+certifi==2026.10.18
+filelock==4.3.0
 # Security floor for the HTTP client used by model downloads.
 urllib3==2.8.0

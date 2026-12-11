@@ -2,23 +2,11 @@
 
 ## API keys
 
-Gallaxy TTS does not ship with an ElevenLabs API key. Users enter their own key in the app. The key is stored locally in macOS Keychain:
-
-```text
-service: app.gallaxy.tts.elevenlabs
-account: api-key
-```
-
-Older development builds stored the key in `~/Library/Application Support/Gallaxy TTS/elevenlabs-api-key.txt`. Current builds migrate that legacy file into Keychain and delete it after a successful migration or save. The app does not use the plaintext key when Keychain migration fails.
-
-Keychain access is limited to this device and requires the user to be logged in
-with the device unlocked.
+Gallaxy TTS uses local Kokoro speech and needs no API key. The active app does not read or migrate credentials from older builds. Never include credentials in a setup prompt, commit or issue.
 
 ## Clipboard data
 
-Gallaxy TTS keeps clipboard history in memory for the current app session only. It does not persist clipboard history to `UserDefaults`.
-
-The app updates the current clipboard preview while the widget is open, but recent history is only populated by clips the user chooses to play.
+Clipboard access happens when you ask the app to play or paste text. The clip tray holds played clips in memory for the current session. See [Privacy](PRIVACY.md) for details.
 
 ## Reporting a vulnerability
 

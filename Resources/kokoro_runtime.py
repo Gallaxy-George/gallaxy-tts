@@ -4,10 +4,9 @@ from importlib.metadata import PackageNotFoundError, version
 REQUIRED_RUNTIME_VERSIONS = {
     "mlx-audio": "0.4.4",
     "misaki": "0.9.4",
+    "en-core-web-sm": "3.8.0",
     "soundfile": "0.14.0",
-    "Pillow": "12.3.0",
-    "setuptools": "83.0.0",
-    "torch": "2.13.0",
+    "spacy": "3.8.14",
 }
 
 

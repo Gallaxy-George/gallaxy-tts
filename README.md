@@ -1,184 +1,85 @@
 # Gallaxy TTS
 
-Gallaxy TTS is a native macOS app for reading selected text out loud from a small widget window, a menu-bar control, a global hotkey, or the macOS Services menu.
+Read text aloud on your Mac with a local English voice and live captions. Select text in another app and press **Option + Space**, or copy it and press **Command + V** in Gallaxy TTS. No account or API key is needed.
 
-Gallaxy TTS is a Gallaxy Enterprises project.
+## Give this to your coding agent
 
-```text
-Highlight text -> press Option+Space -> Gallaxy TTS speaks it
-```
+> Set up Gallaxy TTS from https://github.com/Gallaxy-George/gallaxy-tts on this Mac. Use the existing checkout if there is one. Otherwise clone the repo. From its root, check the requirements below and run `./scripts/quickstart.sh`. Verify that the offline voice tests pass and the widget opens. Tell me where the app is and how to hear my first sentence. Leave existing apps, permissions and clipboard contents alone. If setup fails, report the first failing command and the fix.
 
-The app can also speak clipboard text, stop/pause/resume playback, and pin the widget above other windows. Kokoro is the only active speech engine.
+## Set it up yourself
 
-Startup never requests Accessibility permission. Reading selected text through the global shortcut checks permission silently first and requests it only if needed, at most once per session. Clipboard playback and the macOS Services pasteboard do not require Accessibility permission.
+You need an **Apple Silicon Mac with macOS 14 or later**, Apple Command Line Tools and **Python 3.11** (recommended). The installer also accepts 3.12 and 3.13. The first setup needs internet access for the speech packages and model.
 
-## Requirements
+1. Run `xcrun --find swiftc` and `python3.11 --version` in Terminal. If Swift is missing, run `xcode-select --install` and finish the installer. For Python, use [Python for macOS](https://www.python.org/downloads/macos/) or `brew install python@3.11` if you use Homebrew.
+2. Get the source. Skip this step if you already have the repository open in Terminal.
 
-- macOS 14 or newer on Apple Silicon for Kokoro playback
-- Xcode Command Line Tools: `xcode-select --install`
-- Python 3.10 or newer for the local Kokoro runtime
+   ```sh
+   git clone https://github.com/Gallaxy-George/gallaxy-tts.git
+   cd gallaxy-tts
+   ```
 
-No API key is included in this repository.
+3. Run one command from the repository root.
 
-Gallaxy TTS does not require the macOS 26/Tahoe SDK. The app uses its bundled retro glass styling so it can build on current public SDKs, including macOS Sequoia developer machines with Xcode Command Line Tools installed.
+   ```sh
+   ./scripts/quickstart.sh
+   ```
 
-## Quick Start
+The script checks for a working local voice, installs it if needed, generates five short offline samples, checks their captions, builds the signed app and opens **build/Gallaxy TTS.app**. Look for `PASS` in Terminal. The samples are silent during setup.
 
-If you are using Codex on a fresh clone, paste this:
+**Hear your first sentence.** Copy “Gallaxy is ready to read.” Click the widget and press **Command + V**. You should hear the sentence and see its words on the display. You can request speech while the widget says **WARMING UP**.
 
-```bash
-scripts/build_app.sh
-open "build/Gallaxy TTS.app"
-```
-
-The widget opens immediately. Install the Kokoro runtime below before playing text. No cloud account or API key is required.
-
-Or double-click:
-
-```text
-start.command
-```
-
-`start.command` builds the app if needed, installs it to `~/Applications/Gallaxy TTS.app`, registers the macOS Service, refreshes Services, and opens the app.
-
-If `scripts/build_app.sh` says `xcrun` or `swiftc` is missing, install Apple's command line tools:
-
-```bash
-xcode-select --install
-```
-
-Local builds retain the existing Gallaxy TTS development identity. macOS manages Accessibility approval for the running app; different installed copies or signing changes can affect that approval. The app never asks at launch. Selection reading requires approval in **System Settings > Privacy & Security > Accessibility**.
-
-## Icon and Menu Bar
-
-The app icon is stored in `Resources/GallaxyTTS.icns` and is copied into the generated `.app` bundle by `scripts/build_app.sh`.
-
-The menu-bar item loads the same bundled icon. If the icon resource is missing, the app falls back to a `GT` text item.
-
-## Voice
-
-Kokoro 82M through MLX Audio is the sole active provider. Older cloud-provider
-preferences are ignored. The app does not access saved cloud credentials and
-does not silently switch to another voice when Kokoro fails; the existing widget
-console reports the failure. Legacy engine source remains for reference, outside
-the active request path.
-
-See [PRIVACY.md](PRIVACY.md) for the data-handling summary.
-
-## Add Kokoro Local Neural TTS
-
-```bash
-scripts/download_kokoro_assets.sh
-scripts/build_app.sh
-open "build/Gallaxy TTS.app"
-```
-
-This installs MLX Audio into:
-
-```text
-~/Library/Application Support/Gallaxy TTS/KokoroRuntime/venv
-```
-
-It also prefetches a pinned revision of `mlx-community/Kokoro-82M-bf16`.
-Python packages are installed from the fully pinned, hash-verified
-`config/kokoro-requirements.lock`. The direct requirements used to regenerate
-that lock are in `config/kokoro-requirements.txt`. The generated app bundle
-contains the Kokoro helper scripts and uses the Application Support runtime.
-
-After setup, Kokoro is selected automatically. If an older runtime is installed,
-run the setup script again to bring it into agreement with the checked-in lock.
-For isolated development, set `KOKORO_RUNTIME_DIR` when running setup and
-`GALLAXY_KOKORO_PYTHON` to that runtime's `venv/bin/python` when launching the app.
-The override applies to both persistent and one-shot synthesis.
-
-The pinned MLX Audio 0.4.4 runtime needs a process-local harmonic-length guard
-for [upstream issue #803](https://github.com/Blaizzy/mlx-audio/issues/803).
-`kokoro_runtime.py` applies that guard after validating dependency versions;
-it does not modify the installed package, model, or voice.
-
-## Packaging
-
-Developers can clone or download the repository and run the build script. That is enough to tweak and run the app locally.
-
-For non-developer users, publish a GitHub Release with a zipped `.app`:
-
-```bash
-scripts/package_release.sh
-```
-
-The package script ad hoc signs local test builds. Those builds can still trigger normal macOS Gatekeeper warnings. For a smoother public download, sign and notarize with an Apple Developer ID certificate:
-
-```bash
-CODESIGN_IDENTITY="<Developer ID Application identity>" NOTARY_PROFILE="gallaxy-tts" scripts/package_release.sh
-```
-
-See `docs/RELEASE.md` for the full release checklist.
-
-To produce a history-free source archive containing only publishable,
-non-ignored files:
-
-```bash
-scripts/package_source.sh
-```
-
-Release packages do not bundle the Kokoro runtime or model. Users
-install it locally with the setup script.
-
-## Repository Hygiene
-
-This repo should include source, scripts, docs, helper Python files, fonts, and icon assets.
-
-It should not include:
-
-- API keys
-- `build/`
-- `dist/`
-- `backups/`
-- downloaded model weights
-- generated Python runtimes
-- built `.app` bundles
-
-The `.gitignore` file is set up for those rules.
-
-## License
-
-Gallaxy TTS is released under the MIT License. See `LICENSE`.
-Bundled fonts retain their SIL Open Font License terms; see
-`THIRD_PARTY_NOTICES.md` and `Resources/Fonts/OFL-1.1.txt`.
-
-Project support: [support@gallaxyenterprises.com](mailto:support@gallaxyenterprises.com)
-
-### Spoken captions
-
-During narration, the widget display shows large, centered phrases with the
-spoken text's punctuation. Pause holds the current phrase; resume continues from
-that position. Stop, completion, and a new request clear the previous caption.
-The existing widget resize control also scales the captions.
-
-Local Kokoro remains free and uses the same pinned model and voice. Caption
-boundaries come from the pinned MLX pipeline's predicted token durations and
-are advanced using the audio player's position (including playback speed
-changes). These are model-derived timings, not independently measured word
-alignment. Segment offsets use the actual generated sample counts. The temporary
-caption sidecar is removed when loaded or discarded, and captions are not saved
-in preferences.
-
-The legacy Kokoro CLI fallback, which provides no alignment metadata, uses
-approximate phrase timing proportional to the audio file's duration. No
-microphone or system audio capture is involved.
-
-Caption checks:
+**Next time**, open the app directly. You only need to run setup again to repair the voice or build updated source.
 
 ```sh
-./scripts/test_captions.sh
-# Optional: use the Kokoro runtime's Python for its numpy/soundfile dependencies.
-GALLAXY_KOKORO_PYTHON=/path/to/runtime/bin/python ./scripts/test_captions.sh
+open "build/Gallaxy TTS.app"
 ```
 
-### Structure and regression checks
+Prefer an installed copy? Quit Gallaxy TTS and double-click [start.command](start.command) in Finder. It installs to `~/Applications/Gallaxy TTS.app`, backs up a previous copy before replacing it, enables the macOS Service and opens the app. Keep using the same copy so macOS can recognize its permissions.
 
-The widget window, state, layout, drawers, speakers, transport controls, theme,
-and resize bridge live in separate Swift files. The router owns request state
-and cancellation; Kokoro owns synthesis/playback. Run `scripts/test_app.sh` for
-permission and routing regressions and `scripts/test_captions.sh` for playback
-and caption checks.
+## Use the widget
+
+![Gallaxy TTS with the local voice drawer on the left, playback controls in the center and Hotkey settings on the right](docs/widget.png)
+
+| What you want | What to do |
+| --- | --- |
+| Read a selection | Highlight text in another app and press **Option + Space**. Press again to stop. The first selection request may ask for Accessibility access. |
+| Read copied text | Use **Edit → Paste and Speak** in Gallaxy TTS. **Play** also reads the clipboard, then tries the previous app’s selection if no text is available. |
+| Read without Accessibility | Use **Command + V**, or select text and choose **Services → Speak Selection with Gallaxy TTS** in the source app. |
+| Pause, resume or stop | Click **Pause** and then **Play** to resume, or **Stop** to end playback. The menu-bar icon also has **Stop Speaking**. |
+| Change speed | Drag the slider between 0.75× and 1.60×. The captions follow playback. |
+| Move, resize or pin | Drag the display, drag an edge or corner, or click the pin to keep the widget on top. |
+| Replay or change the shortcut | Click the right arrow for **Clips** or **Hotkey**. Click the shortcut field, press a new combination and click **Save**. |
+| Find the widget again | Click its Dock icon or choose **Show Widget** from the menu-bar icon. |
+
+## If something goes wrong
+
+- **Already running** — Quit Gallaxy TTS with **Command + Q** before rebuilding. Setup will leave a running app alone.
+- **Python missing** — Use `PYTHON=/path/to/python3.11 ./scripts/quickstart.sh` to select an interpreter. The lock file requires Python 3.11 or later.
+- **Kokoro unavailable** — Quit the app, connect to the internet and rerun `./scripts/quickstart.sh`. For a detailed installation log, run `./scripts/download_kokoro_assets.sh`. The app uses Kokoro only.
+- **Shortcut does nothing** — Check **System Settings → Privacy & Security → Accessibility** for the copy you launched. Some apps do not expose their selection. Try copying the text and pressing **Command + V** in the widget, or choose another shortcut.
+- **Service missing** — Run `start.command` and reopen the app you’re selecting text in.
+
+## Local speech and privacy
+
+Kokoro 82M runs through MLX Audio with the Bella voice. The app warms the voice from cached assets in the background. It does not monitor the clipboard or record audio. Played clips stay in memory for this session. Captions use the model’s predicted token timings and the audio playback clock. See [Privacy](PRIVACY.md) for temporary files and [Security](SECURITY.md) for private reports.
+
+## For contributors and agents
+
+The build uses Swift, AppKit and SwiftUI. Run the shell scripts from the repo root. No Xcode project or Swift package is needed.
+
+| Command | Result |
+| --- | --- |
+| `./scripts/quickstart.sh --prepare` | Set up and verify the voice, then build without opening the app. |
+| `./scripts/build_app.sh` | Compile and sign just the app. Playback still requires the voice setup. |
+| `./scripts/validate_source.sh` | Check source and scripts. Requires ripgrep (`rg`). |
+| `./scripts/test_app.sh` | Check startup state, permissions, selection and playback routing with a fake engine. |
+| `./scripts/test_captions.sh` | Check playback, captions and punctuation. |
+| `./scripts/test_launch.sh` | Open a separate test widget, exercise both drawers and pin, **play a short sentence aloud**, and check captions. Requires a graphical Mac session and the installed voice. |
+
+The default voice runtime is in `~/Library/Application Support/Gallaxy TTS/KokoroRuntime/MLX/venv`. For an isolated environment, use `KOKORO_RUNTIME_DIR="$PWD/build/voice" ./scripts/quickstart.sh`. To reopen that build with the same environment, use `open --env "GALLAXY_KOKORO_PYTHON=$PWD/build/voice/venv/bin/python" "build/Gallaxy TTS.app"`.
+
+The [package lock](config/kokoro-requirements.lock) pins Python dependencies with hashes. The [installer](scripts/download_kokoro_assets.sh) pins the English language pack and Kokoro snapshot. [Runtime compatibility](Resources/kokoro_runtime.py) includes a process-local workaround for [MLX Audio issue 803](https://github.com/Blaizzy/mlx-audio/issues/803). Keep generated apps, model weights, runtimes and credentials out of Git.
+
+See [Contributing](CONTRIBUTING.md), [build compatibility](docs/BUILDING_ON_OLDER_MACOS.md), the [release guide](docs/RELEASE.md) and [icon layers](IconComposerStarter/GallaxyIconLayers/README.md).
+
+Gallaxy TTS is a Gallaxy Enterprises project under the [MIT License](LICENSE). Bundled fonts retain their [SIL Open Font License](Resources/Fonts/OFL-1.1.txt). See [third-party notices](THIRD_PARTY_NOTICES.md). For help, contact [support@gallaxyenterprises.com](mailto:support@gallaxyenterprises.com).

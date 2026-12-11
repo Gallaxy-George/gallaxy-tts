@@ -3,6 +3,7 @@ import argparse
 import contextlib
 import io
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -26,11 +27,23 @@ def synthesize(model, request: dict, default_voice: str, default_lang_code: str)
 
 
 def warm(model, default_voice: str, default_lang_code: str) -> None:
-    # The model is loaded before the worker emits "ready"; this request is a cheap keepalive.
-    _ = (model, default_voice, default_lang_code)
+    # The model alone leaves the English pipeline, voice and first MLX
+    # evaluation on the critical path of the first Play. Prime these once,
+    # entirely in memory. Subsequent keepalives only check the pipe.
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        import numpy as np
+        import soundfile  # Load the WAV backend before the first real request.
+
+        pipeline = model._get_pipeline(default_lang_code)
+        for result in pipeline("Ready.", voice=default_voice, speed=1.0):
+            if np.asarray(result.audio).size:
+                return
+        raise RuntimeError("Kokoro did not generate audio during warmup.")
 
 
 def main() -> int:
+    # Only setup downloads assets. Never wait for a network check on launch.
+    os.environ["HF_HUB_OFFLINE"] = "1"
     validate_runtime_versions()
     apply_runtime_compatibility()
     from huggingface_hub import snapshot_download
@@ -49,6 +62,7 @@ def main() -> int:
             snapshot_download(
                 repo_id=args.model,
                 revision=args.model_revision,
+                local_files_only=True,
             )
         )
         model = load_model(model_path)
@@ -65,14 +79,17 @@ def main() -> int:
         flush=True,
     )
 
+    primed = False
     for line in sys.stdin:
         try:
             request = json.loads(line)
             request_id = request["id"]
             if request.get("kind") == "warm":
-                warm(model, args.voice, args.lang_code)
+                if not primed:
+                    warm(model, args.voice, args.lang_code)
             else:
                 synthesize(model, request, args.voice, args.lang_code)
+            primed = True
             response = {"id": request_id, "ok": True}
         except Exception as exc:
             response = {
@@ -87,4 +104,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(json.dumps({"ready": False, "error": str(exc)}), flush=True)
+        raise SystemExit(1)

@@ -8,44 +8,29 @@ struct VoiceProviderPanel: View {
         ZStack {
             GallaxyDrawerGlassBackground(direction: .voice)
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("VOICE SOURCE")
-                    .font(GallaxyBrand.displayFont(size: 11.4, weight: .bold))
-                    .foregroundStyle(GallaxyBrand.textMain.opacity(0.96))
-
+            VStack(alignment: .leading, spacing: 13) {
                 Text("LOCAL VOICE")
-                    .font(GallaxyBrand.displayFont(size: 9.8, weight: .bold))
-                    .foregroundStyle(GallaxyBrand.brandMaroonReadable.opacity(0.96))
-
-                HStack(spacing: 7) {
-                    Circle()
-                        .fill(GallaxyBrand.textMain)
-                        .frame(width: 7, height: 7)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("LOCAL")
-                            .font(GallaxyBrand.displayFont(size: 10.9, weight: .bold))
-                        Text("Kokoro 82M")
-                            .font(GallaxyBrand.bodyFont(size: 9.4, weight: .semibold))
-                            .foregroundStyle(GallaxyBrand.textMain.opacity(0.82))
-                    }
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(GallaxyBrand.textMain)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(GlassRowButtonBackground(active: true, pressed: false))
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(GallaxyBrand.textMain.opacity(0.34), lineWidth: 1))
-
+                    .font(GallaxyBrand.displayFont(size: 12, weight: .bold))
+                Text("Kokoro 82M")
+                    .font(GallaxyBrand.displayFont(size: 19, weight: .bold))
+                Text("Bella · US English")
+                    .font(GallaxyBrand.bodyFont(size: 13, weight: .medium))
+                Divider().overlay(GallaxyBrand.borderSubtle)
+                Text("PLAYBACK")
+                    .font(GallaxyBrand.displayFont(size: 11, weight: .bold))
+                Label("Read copied text", systemImage: "play.fill")
+                Label("Pause reading", systemImage: "pause.fill")
+                Label("Stop while paused", systemImage: "stop.fill")
                 Spacer(minLength: 0)
-
-                Text("KOKORO LOCAL")
-                    .font(GallaxyBrand.displayFont(size: 9.2, weight: .bold))
-                    .foregroundStyle(GallaxyBrand.textMain.opacity(0.80))
+                Text("Speech runs on this Mac.")
+                    .foregroundStyle(GallaxyBrand.textMain.opacity(0.84))
             }
-            .padding(EdgeInsets(top: 12, leading: 34, bottom: 12, trailing: 34))
+            .font(GallaxyBrand.bodyFont(size: 12, weight: .medium))
+            .foregroundStyle(GallaxyBrand.textMain)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(EdgeInsets(top: 24, leading: 34, bottom: 22, trailing: 34))
         }
     }
-
 }
 
 struct PanelCommandButtonStyle: ButtonStyle {
@@ -58,12 +43,13 @@ struct PanelCommandButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .stroke(GallaxyBrand.textMain.opacity(0.16), lineWidth: 1)
             )
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .pressFeedback(configuration.isPressed, scale: 0.98)
     }
 }
 
 struct SlideoutRackPanel: View {
     @ObservedObject var viewModel: GallaxyTTSWidgetViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -75,7 +61,7 @@ struct SlideoutRackPanel: View {
                         viewModel.rightDrawerMode = .clips
                     } label: {
                         Text("CLIPS")
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity, minHeight: 26)
                     }
                     .buttonStyle(DrawerTabButtonStyle(active: viewModel.rightDrawerMode == .clips))
 
@@ -83,20 +69,24 @@ struct SlideoutRackPanel: View {
                         viewModel.rightDrawerMode = .hotkey
                     } label: {
                         Text("HOTKEY")
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity, minHeight: 26)
                     }
                     .buttonStyle(DrawerTabButtonStyle(active: viewModel.rightDrawerMode == .hotkey))
                 }
-                .font(GallaxyBrand.displayFont(size: 8.8, weight: .bold))
+                .font(GallaxyBrand.displayFont(size: 11, weight: .bold))
                 .frame(height: 30)
 
-                if viewModel.rightDrawerMode == .clips {
-                    ClipTrayPanelContent(viewModel: viewModel)
-                } else {
-                    HotkeyConfigurationPanel(viewModel: viewModel)
+                ZStack {
+                    if viewModel.rightDrawerMode == .clips {
+                        ClipTrayPanelContent(viewModel: viewModel)
+                    } else {
+                        HotkeyConfigurationPanel(viewModel: viewModel)
+                    }
                 }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: viewModel.rightDrawerMode)
             }
-            .padding(EdgeInsets(top: 12, leading: 34, bottom: 12, trailing: 34))
+            .padding(EdgeInsets(top: 21, leading: 34, bottom: 20, trailing: 34))
         }
     }
 }
@@ -112,13 +102,13 @@ struct ClipTrayPanelContent: View {
                     .foregroundStyle(GallaxyBrand.textMain.opacity(0.96))
                 Spacer()
                 Text("\(viewModel.recentClipboardClips.count + (viewModel.currentClipboardClip == nil ? 0 : 1))")
-                    .font(GallaxyBrand.displayFont(size: 9.8, weight: .bold))
-                    .foregroundStyle(GallaxyBrand.brandMaroonReadable.opacity(0.96))
+                    .font(GallaxyBrand.displayFont(size: 11, weight: .bold))
+                    .foregroundStyle(GallaxyBrand.textMain.opacity(0.9))
             }
 
             Text("CURRENT CLIP")
-                .font(GallaxyBrand.displayFont(size: 8.8, weight: .bold))
-                .foregroundStyle(GallaxyBrand.brandMaroonReadable.opacity(0.96))
+                .font(GallaxyBrand.displayFont(size: 11, weight: .bold))
+                .foregroundStyle(GallaxyBrand.textMain.opacity(0.9))
 
             if let currentClip = viewModel.currentClipboardClip {
                 ClipTrayRow(
@@ -129,7 +119,7 @@ struct ClipTrayPanelContent: View {
                 )
                 .frame(height: 54)
             } else {
-                ClipTrayEmptyRow(text: "clipboard empty")
+                ClipTrayEmptyRow(text: "play or paste a clip")
                     .frame(height: 54)
             }
 
@@ -137,7 +127,7 @@ struct ClipTrayPanelContent: View {
                 .overlay(GallaxyBrand.borderSubtle)
 
             Text("RECENT CLIPS")
-                .font(GallaxyBrand.displayFont(size: 8.8, weight: .bold))
+                .font(GallaxyBrand.displayFont(size: 11, weight: .bold))
                 .foregroundStyle(GallaxyBrand.textMain.opacity(0.78))
 
             let clips = viewModel.recentClipboardClips
@@ -178,14 +168,14 @@ struct HotkeyConfigurationPanel: View {
                 Spacer()
                 if viewModel.hotkeyMessage.isEmpty == false {
                     Text(viewModel.hotkeyMessage)
-                        .font(GallaxyBrand.displayFont(size: 8.2, weight: .bold))
-                        .foregroundStyle(viewModel.hotkeyMessage == "UNAVAILABLE" ? GallaxyBrand.brandMaroonReadable : GallaxyBrand.textMain.opacity(0.78))
+                        .font(GallaxyBrand.displayFont(size: 10, weight: .bold))
+                        .foregroundStyle(GallaxyBrand.textMain.opacity(0.88))
                 }
             }
 
             Text(viewModel.isCapturingHotkey ? "PRESS A KEY" : "SPEAK SELECTION")
-                .font(GallaxyBrand.displayFont(size: 8.8, weight: .bold))
-                .foregroundStyle(GallaxyBrand.brandMaroonReadable.opacity(0.96))
+                .font(GallaxyBrand.displayFont(size: 11, weight: .bold))
+                .foregroundStyle(GallaxyBrand.textMain.opacity(0.9))
 
             HotkeyRecorderField(
                 configuration: viewModel.hotkeyDraft,
@@ -194,6 +184,11 @@ struct HotkeyConfigurationPanel: View {
             )
             .frame(height: 38)
 
+            Text("Click the shortcut, press a new key combination, then save.")
+                .font(GallaxyBrand.bodyFont(size: 12, weight: .medium))
+                .foregroundStyle(GallaxyBrand.textMain.opacity(0.85))
+                .fixedSize(horizontal: false, vertical: true)
+
             Button {
                 viewModel.saveHotkey()
             } label: {
@@ -201,7 +196,7 @@ struct HotkeyConfigurationPanel: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(PanelCommandButtonStyle())
-            .font(GallaxyBrand.displayFont(size: 9, weight: .bold))
+            .font(GallaxyBrand.displayFont(size: 11, weight: .bold))
 
             Spacer(minLength: 0)
         }
@@ -322,19 +317,19 @@ struct ClipTrayRow: View {
             VStack(alignment: .leading, spacing: compact ? 2 : 4) {
                 HStack(spacing: 5) {
                     Text(badge)
-                        .font(GallaxyBrand.displayFont(size: compact ? 7.3 : 7.8, weight: .bold))
-                        .foregroundStyle(GallaxyBrand.brandMaroonReadable.opacity(0.96))
+                        .font(GallaxyBrand.displayFont(size: 9, weight: .bold))
+                        .foregroundStyle(GallaxyBrand.textMain.opacity(0.9))
                         .frame(width: 24, alignment: .leading)
 
                     Text(clip.title)
-                        .font(GallaxyBrand.displayFont(size: compact ? 8.6 : 9.6, weight: .bold))
+                        .font(GallaxyBrand.displayFont(size: compact ? 10 : 11, weight: .bold))
                         .foregroundStyle(GallaxyBrand.textMain.opacity(0.94))
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
 
                 Text(clip.preview)
-                    .font(GallaxyBrand.bodyFont(size: compact ? 8.2 : 8.8, weight: .semibold))
+                    .font(GallaxyBrand.bodyFont(size: 10.5, weight: .semibold))
                     .foregroundStyle(GallaxyBrand.textMain.opacity(0.76))
                     .lineLimit(compact ? 1 : 2)
                     .truncationMode(.tail)
@@ -356,8 +351,8 @@ struct ClipTrayEmptyRow: View {
             .fill(GallaxyBrand.pageBackground.opacity(0.22))
             .overlay(
                 Text(text.uppercased())
-                    .font(GallaxyBrand.displayFont(size: 8.2, weight: .bold))
-                    .foregroundStyle(GallaxyBrand.textMain.opacity(0.42))
+                    .font(GallaxyBrand.displayFont(size: 10, weight: .bold))
+                    .foregroundStyle(GallaxyBrand.textMain.opacity(0.78))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -376,7 +371,7 @@ struct ClipTrayButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .stroke(active ? GallaxyBrand.textMain.opacity(0.30) : GallaxyBrand.textMain.opacity(0.16), lineWidth: 1)
             )
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .pressFeedback(configuration.isPressed, scale: 0.985)
     }
 }
 
@@ -392,5 +387,6 @@ struct DrawerTabButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .stroke(active ? GallaxyBrand.textMain.opacity(0.34) : GallaxyBrand.textMain.opacity(0.20), lineWidth: 1)
             )
+            .pressFeedback(configuration.isPressed, scale: 0.97)
     }
 }

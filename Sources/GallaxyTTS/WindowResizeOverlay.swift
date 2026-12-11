@@ -23,7 +23,7 @@ final class ResizeHandleNSView: NSView {
         case bottomRight
     }
 
-    private let hitThickness: CGFloat = 18
+    private let hitThickness: CGFloat = 6
     private let cornerLength: CGFloat = 42
     private var activeRegion: ResizeRegion?
     private var initialWindowFrame = NSRect.zero
@@ -45,7 +45,8 @@ final class ResizeHandleNSView: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        resizeRegion(at: point) == nil ? nil : self
+        let local = convert(point, from: superview)
+        return bounds.contains(local) && resizeRegion(at: local) != nil ? self : nil
     }
 
     override func resetCursorRects() {
@@ -214,4 +215,14 @@ struct RetroSideButtonStyle: ButtonStyle {
             .overlay(Capsule().stroke(active ? .green.opacity(0.45) : .white.opacity(0.20), lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
     }
+}
+
+struct WindowDragSurface: NSViewRepresentable {
+    func makeNSView(context: Context) -> WindowDragNSView { WindowDragNSView() }
+    func updateNSView(_ nsView: WindowDragNSView, context: Context) {}
+}
+
+final class WindowDragNSView: NSView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
 }
