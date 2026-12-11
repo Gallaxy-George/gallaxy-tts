@@ -11,10 +11,7 @@ cloud credentials or send narration text to a cloud speech service.
 
 ## Clipboard and selected text
 
-While the app is running, its widget reads the current macOS clipboard to show
-a clipboard preview. Clipboard text is held in memory only. Recent clip history
-contains only clips the user chooses to play, remains in memory for the current
-session, and is not persisted to `UserDefaults` or a file.
+The app reads the clipboard when you request Play, Paste and Speak, or Speak Clipboard. There is no launch preview or background clipboard polling. The clip tray holds up to eight played clips in memory, up to 16,000 characters each. Closing the drawer preserves the tray. Quitting clears it.
 
 Startup does not request Accessibility permission. Reading selected text through
 the selection shortcut requires macOS Accessibility permission. The app uses
@@ -27,16 +24,11 @@ not install a general system-wide keyboard event monitor.
 Credentials saved by older versions remain untouched in macOS Keychain; this
 Kokoro-only version does not load, migrate, or delete them.
 
-Local speech creates temporary text, audio, and caption files. Text is removed
-after synthesis, caption files when loaded or discarded, and audio after playback,
-cancellation, or failure. Captions in the widget are held in memory.
+The persistent worker receives text through a local pipe. It creates temporary audio and caption files. Captions are deleted when read or discarded. Audio is removed after playback, cancellation or failure. The older one-shot helper also creates a temporary text file and removes it after synthesis.
 
 ## Network access
 
-No Gallaxy TTS server exists. Kokoro setup downloads the pinned Python packages
-and model/voice assets. The runtime may check or download missing model assets
-from Hugging Face; narration text stays local. Once assets are cached, local
-synthesis can run offline.
+Setup downloads the Python packages, English language pack and model assets. The persistent worker uses cached assets offline, including during background warmup. The one-shot helper used by setup can fetch missing assets. No narration text is sent to a Gallaxy TTS server.
 
 ## Questions and security reports
 

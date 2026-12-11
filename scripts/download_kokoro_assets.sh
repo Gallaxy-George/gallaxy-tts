@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-RUNTIME_DIR="${KOKORO_RUNTIME_DIR:-$HOME/Library/Application Support/Gallaxy TTS/KokoroRuntime}"
+RUNTIME_DIR="${KOKORO_RUNTIME_DIR:-$HOME/Library/Application Support/Gallaxy TTS/KokoroRuntime/MLX}"
 VENV_DIR="$RUNTIME_DIR/venv"
 MODEL_ID="mlx-community/Kokoro-82M-bf16"
 MODEL_REVISION="a71e4d38b236d968966a2002c4c895dbd12b1c3c"
@@ -13,7 +13,7 @@ SMOKE_WAV="$ROOT_DIR/build/kokoro-smoke.wav"
 python_is_supported() {
   "$1" - <<'PY' >/dev/null 2>&1
 import sys
-raise SystemExit(0 if sys.version_info >= (3, 10) else 1)
+raise SystemExit(0 if (3, 11) <= sys.version_info < (3, 14) else 1)
 PY
 }
 
@@ -23,19 +23,18 @@ choose_python() {
       printf '%s\n' "$PYTHON"
       return 0
     fi
-    echo "PYTHON must point to Python 3.10 or newer for Kokoro MLX." >&2
+    echo "PYTHON must point to Python 3.11–3.13 for Kokoro MLX." >&2
     return 1
   fi
 
   for candidate in \
-    python3.13 \
-    python3.12 \
     python3.11 \
-    python3.10 \
+    python3.12 \
+    python3.13 \
+    python3 \
     /opt/homebrew/bin/python3.13 \
     /opt/homebrew/bin/python3.12 \
     /opt/homebrew/bin/python3.11 \
-    /opt/homebrew/bin/python3.10 \
     /usr/local/bin/python3.12 \
     /usr/local/bin/python3.11
   do
@@ -45,7 +44,7 @@ choose_python() {
     fi
   done
 
-  echo "Kokoro MLX requires Python 3.10 or newer. Install Python 3.11+ or set PYTHON=/path/to/python." >&2
+  echo "Kokoro MLX requires Python 3.11–3.13. Install Python 3.11 or set PYTHON=/path/to/python." >&2
   return 1
 }
 
@@ -61,16 +60,16 @@ if [ "$MACOS_MAJOR" -lt 14 ]; then
   exit 1
 fi
 
-PYTHON_BIN="$(choose_python)"
 
 mkdir -p "$RUNTIME_DIR" "$ROOT_DIR/build"
 
 if [ -x "$VENV_DIR/bin/python" ] && ! python_is_supported "$VENV_DIR/bin/python"; then
-  echo "Existing Kokoro runtime uses an unsupported Python; rebuilding it..."
-  rm -rf "$VENV_DIR"
+  echo "Existing runtime needs Python 3.11–3.13. Move $VENV_DIR aside and retry." >&2
+  exit 1
 fi
 
 if [ ! -x "$VENV_DIR/bin/python" ]; then
+  PYTHON_BIN="$(choose_python)"
   echo "Creating Kokoro Python runtime..."
   "$PYTHON_BIN" -m venv "$VENV_DIR"
 fi
@@ -78,15 +77,19 @@ fi
 echo "Installing MLX Audio TTS runtime..."
 "$VENV_DIR/bin/python" -m pip install --upgrade \
   "pip==26.1.2" \
-  "setuptools==83.0.0" \
+  "setuptools==84.1.0" \
   "wheel==0.47.0"
 "$VENV_DIR/bin/python" -m pip install \
   --upgrade \
   --require-hashes \
   --requirement "$LOCK_FILE"
+# Install the English model explicitly so Misaki never needs to run a
+# downloader on the first app launch.
+"$VENV_DIR/bin/python" -m pip install --no-deps \
+  "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl#sha256=1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85"
 "$VENV_DIR/bin/python" -m pip check
 
-printf "Galaxy TTS Kokoro local voice is ready.\n" > "$SMOKE_TEXT"
+printf "Gallaxy TTS Kokoro local voice is ready.\n" > "$SMOKE_TEXT"
 
 echo "Prefetching and testing $MODEL_ID..."
 "$VENV_DIR/bin/python" "$ROOT_DIR/Resources/kokoro_synth.py" \

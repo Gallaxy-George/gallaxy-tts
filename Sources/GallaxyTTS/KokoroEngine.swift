@@ -15,7 +15,7 @@ enum KokoroSpeechError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .runtimeMissing:
-            return "Kokoro MLX runtime is missing."
+            return "Run scripts/quickstart.sh to install the local voice."
         case .processFailed(let message):
             return message
         case .cancelled:
@@ -83,17 +83,17 @@ final class KokoroEngine {
         performPlaybackRead { $0.isPaused }
     }
 
-    func warmUp() {
-        do {
-            let startedAt = Date()
-            try withWorkerLock {
-                try ensureWorkerStarted()
+    func warmUp() throws {
+        let startedAt = Date()
+        try withWorkerLock {
+            do {
                 try warmWorker()
+            } catch {
+                resetWorkerLocked()
+                throw error
             }
-            kokoroLogger.info("Kokoro worker warm elapsedMs=\(elapsedMilliseconds(since: startedAt), privacy: .public)")
-        } catch {
-            kokoroLogger.error("Kokoro warmup failed error=\(error.localizedDescription, privacy: .private)")
         }
+        kokoroLogger.info("Kokoro worker warm elapsedMs=\(elapsedMilliseconds(since: startedAt), privacy: .public)")
     }
 
     func keepWarm() {
@@ -141,14 +141,17 @@ final class KokoroEngine {
 
         do {
             let outputURL = try temporaryWavURL()
-            let textURL = try temporaryTextURL()
-            try text.write(to: textURL, atomically: true, encoding: .utf8)
-            defer { try? fileManager.removeItem(at: textURL) }
-
             if workerInvocation != nil {
                 do {
-                    try withWorkerLock {
+                    let generated = try withWorkerLock {
+                        // Stop may have arrived while this request waited for startup.
+                        guard shouldPlay() else { return false }
                         try synthesizeWithWorkerRetryingOnce(text: text, outputURL: outputURL)
+                        return true
+                    }
+                    guard generated else {
+                        completion(.failure(KokoroSpeechError.cancelled))
+                        return
                     }
                     DispatchQueue.main.async { [weak self] in
                         guard let self else { return }
@@ -182,6 +185,9 @@ final class KokoroEngine {
             // This path is only for installations without the persistent worker.
             // Retrying a failed worker as a fresh process reloads the model and can leave
             // the next request waiting for minutes.
+            let textURL = try temporaryTextURL()
+            try text.write(to: textURL, atomically: true, encoding: .utf8)
+            defer { try? fileManager.removeItem(at: textURL) }
             stopOneShotProcess()
 
             let process = Process()
@@ -282,13 +288,16 @@ final class KokoroEngine {
         // An explicit developer runtime applies consistently to both helpers.
         if let path = ProcessInfo.processInfo.environment["GALLAXY_KOKORO_PYTHON"],
            fileManager.isExecutableFile(atPath: path) {
-            return KokoroInvocation(executableURL: URL(fileURLWithPath: path), leadingArguments: [helper.path], environment: nil)
+            return KokoroInvocation(executableURL: URL(fileURLWithPath: path), leadingArguments: ["-B", helper.path], environment: nil)
         }
-        guard let python = existingExecutableAppSupportFile("KokoroRuntime/venv/bin/python")
+        // Prefer the smaller runtime. Existing installations stay usable until
+        // the next setup, and older builds keep their own dependencies.
+        guard let python = existingExecutableAppSupportFile("KokoroRuntime/MLX/venv/bin/python")
+            ?? existingExecutableAppSupportFile("KokoroRuntime/venv/bin/python")
             ?? existingExecutableResource("KokoroRuntime/venv/bin/python") else { return nil }
         return KokoroInvocation(
             executableURL: python,
-            leadingArguments: [helper.path],
+            leadingArguments: ["-B", helper.path],
             environment: [
                 "PATH": "\(python.deletingLastPathComponent().path):/usr/bin:/bin:/usr/sbin:/sbin",
                 "PYTHONNOUSERSITE": "1"
@@ -379,7 +388,6 @@ final class KokoroEngine {
         let process = Process()
         let input = Pipe()
         let output = Pipe()
-        let errorPipe = Pipe()
         process.executableURL = workerInvocation.executableURL
         process.arguments = workerInvocation.leadingArguments + [
             "--model", Self.modelID,
@@ -390,7 +398,8 @@ final class KokoroEngine {
         process.environment = workerInvocation.environment
         process.standardInput = input
         process.standardOutput = output
-        process.standardError = errorPipe
+        // Worker errors travel in JSON. A full, unread stderr pipe can stall launch.
+        process.standardError = FileHandle.nullDevice
 
         try process.run()
 
@@ -398,15 +407,16 @@ final class KokoroEngine {
         workerInput = input.fileHandleForWriting
         workerOutput = output.fileHandleForReading
 
-        let line = try readWorkerLine()
-        guard line.contains("\"ready\": true") else {
-            process.terminate()
-            workerProcess = nil
-            workerInput = nil
-            workerOutput = nil
-            let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
-            let message = String(data: errorData, encoding: .utf8) ?? line
-            throw KokoroSpeechError.processFailed(message)
+        do {
+            let line = try readWorkerLine()
+            let response = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
+            guard response?["ready"] as? Bool == true else {
+                let detail = response?["error"] as? String ?? "Worker could not start."
+                throw KokoroSpeechError.processFailed("Run scripts/quickstart.sh. " + detail)
+            }
+        } catch {
+            resetWorkerLocked()
+            throw error
         }
     }
 

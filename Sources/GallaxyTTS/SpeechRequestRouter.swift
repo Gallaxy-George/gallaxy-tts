@@ -18,8 +18,11 @@ final class SpeechRequestRouter {
     private let defaults: UserDefaults
     private let requestIdentity = SpeechRequestIdentity()
     private var isGeneratingSpeech = false
+    private var isReadingSelection = false
+    private let selectionQueue = DispatchQueue(label: "app.gallaxy.tts.selection", qos: .userInitiated)
     private var keepWarmTimer: Timer?
     private var isBackgroundWarmRunning = false
+    private(set) var isWarmingUp = false
     private(set) var lastError: String?
     private(set) var currentCaption = ""
     var activityHandler: (() -> Void)?
@@ -52,16 +55,42 @@ final class SpeechRequestRouter {
         }
     }
 
-    var isSpeaking: Bool { isGeneratingSpeech || (engine.isSpeaking && !engine.isPaused) }
+    var isSpeaking: Bool { isReadingSelection || isGeneratingSpeech || (engine.isSpeaking && !engine.isPaused) }
     var isPaused: Bool { engine.isPaused }
     var statusLine: String {
         if lastError != nil { return "Kokoro unavailable" }
         if isPaused { return "Paused" }
+        if isReadingSelection { return "Reading text" }
         if isGeneratingSpeech { return "Preparing voice" }
-        return engine.isSpeaking ? "Speaking" : "Ready"
+        if engine.isSpeaking { return "Speaking" }
+        return isWarmingUp ? "Loading local voice" : "Ready"
+    }
+
+    // AX can block on another application. Race the lookup against a UI timeout
+    // without waiting on the main thread. Stop or a new request invalidates both.
+    func readSelection(timeout: TimeInterval, fetch: @escaping () -> String?, completion: @escaping (String?) -> Void) {
+        let token = requestIdentity.replace()
+        engine.stop()
+        lastError = nil
+        isGeneratingSpeech = false
+        isReadingSelection = true
+        activityHandler?()
+        let finish: (String?) -> Void = { [weak self] text in
+            guard let self, self.requestIdentity.matches(token), self.isReadingSelection else { return }
+            self.isReadingSelection = false
+            self.activityHandler?()
+            completion(text)
+        }
+        selectionQueue.async { [weak self] in
+            guard self?.requestIdentity.matches(token) == true else { return }
+            let text = fetch()
+            DispatchQueue.main.async { finish(text) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { finish(nil) }
     }
 
     func speak(_ rawText: String, source: String) {
+        isReadingSelection = false
         let token = requestIdentity.replace()
         engine.stop()
         lastError = nil
@@ -92,6 +121,7 @@ final class SpeechRequestRouter {
     }
 
     func stop() {
+        isReadingSelection = false
         _ = requestIdentity.replace()
         isGeneratingSpeech = false
         lastError = nil
@@ -116,7 +146,20 @@ final class SpeechRequestRouter {
 
     func warmUp() {
         startKeepWarmTimer()
-        scheduleBackgroundWarm { $0.warmUp() }
+        guard !isBackgroundWarmRunning else { return }
+        isWarmingUp = true
+        activityHandler?()
+        scheduleBackgroundWarm { [weak self] engine in
+            let result = Result { try engine.warmUp() }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isWarmingUp = false
+                if case .failure(let error) = result, !self.isSpeaking, !self.isPaused {
+                    self.lastError = error.localizedDescription
+                }
+                self.activityHandler?()
+            }
+        }
     }
 
     func prepareAfterWake() {

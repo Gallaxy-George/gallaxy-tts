@@ -8,7 +8,7 @@ struct WidgetCaptionPreview {
         app.setActivationPolicy(.accessory)
         FontRegistrar.registerBundledFonts()
         let router = SpeechRequestRouter.shared
-        let model = GallaxyTTSWidgetViewModel(router: router, hotkeyController: HotkeyController(router: router), playHandler: { nil })
+        let model = GallaxyTTSWidgetViewModel(router: router, hotkeyController: HotkeyController(router: router), playHandler: { _ in })
         model.leftDrawerExpanded = false
         model.rightDrawerExpanded = false
         model.isSpeaking = true

@@ -10,7 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var responsivenessActivity: NSObjectProtocol?
     private let router = SpeechRequestRouter.shared
-    private let selectionFallbackQueue = DispatchQueue(label: "app.gallaxy.tts.selectionFallback", qos: .userInitiated)
     private lazy var previousApplicationTracker = PreviousApplicationTracker(
         ownBundleIdentifier: Bundle.main.bundleIdentifier ?? "app.gallaxy.tts.local"
     )
@@ -18,35 +17,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var widgetWindow = WidgetWindowController(
         router: router,
         hotkeyController: hotkeyController,
-        playHandler: { [weak self] in self?.playFromWidget() }
+        playHandler: { [weak self] completion in self?.playFromWidget(completion) }
     )
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        router.warmUp()
         NSApp.setActivationPolicy(.regular)
         FontRegistrar.registerBundledFonts()
+        previousApplicationTracker.start()
+        setupMainMenu()
+        widgetWindow.showWindow(nil)
+    }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
         ServiceProvider.shared.router = router
         NSApp.servicesProvider = ServiceProvider.shared
-        NSUpdateDynamicServices()
-
-        previousApplicationTracker.start()
-        setupStatusItem()
         hotkeyController.start()
+        DispatchQueue.main.async { [weak self] in
+            self?.setupStatusItem()
+            NSUpdateDynamicServices()
+        }
         beginResponsivenessActivity()
-        router.warmUp()
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(systemDidWake),
             name: NSWorkspace.didWakeNotification,
             object: nil
         )
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         widgetWindow.showWindow(nil)
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         if let responsivenessActivity {
             ProcessInfo.processInfo.endActivity(responsivenessActivity)
         }
+    }
+
+    private func setupMainMenu() {
+        let menu = NSMenu()
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Quit Gallaxy TTS", action: #selector(quit), keyEquivalent: "q").target = self
+        let appItem = NSMenuItem()
+        appItem.submenu = appMenu
+        menu.addItem(appItem)
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Paste and Speak", action: #selector(paste(_:)), keyEquivalent: "v").target = self
+        let editItem = NSMenuItem()
+        editItem.submenu = edit
+        menu.addItem(editItem)
+        NSApp.mainMenu = menu
+    }
+
+    @objc func paste(_ sender: Any?) {
+        speakClipboard()
     }
 
     private func setupStatusItem() {
@@ -100,48 +127,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func speakSelection() {
-        speakSelectionFromPreviousApp()
+        hotkeyController.speakCurrentSelection(from: previousApplicationTracker.lastNonGallaxyTTSApplication)
     }
 
-    private func speakSelectionFromPreviousApp() {
-        hotkeyController.speakCurrentSelection(
-            from: previousApplicationTracker.lastNonGallaxyTTSApplication,
-            restoreApplication: NSRunningApplication.current
-        )
-    }
-
-    private func playFromWidget() -> WidgetPlayResult {
-        let startedAt = Date()
-        if let clipboardText = clipboardText() {
-            appLogger.info("Widget play using clipboard chars=\(clipboardText.count, privacy: .public) elapsedMs=\(self.elapsedMilliseconds(since: startedAt), privacy: .public)")
-            router.speak(clipboardText, source: "clipboard")
-            return .clipboard(clipboardText)
+    private func playFromWidget(_ completion: @escaping (WidgetPlayResult) -> Void) {
+        if let text = clipboardText() {
+            completion(.clipboard(text))
+            return
         }
-
-        if let selectedText = fastSelectionText(timeout: 0.30, startedAt: startedAt) {
-            appLogger.info("Widget play using selection chars=\(selectedText.count, privacy: .public) elapsedMs=\(self.elapsedMilliseconds(since: startedAt), privacy: .public)")
-            router.speak(selectedText, source: "selection")
-            return .selection(selectedText)
+        hotkeyController.readQuickSelection(from: previousApplicationTracker.lastNonGallaxyTTSApplication) { text in
+            completion(text.map(WidgetPlayResult.selection) ?? .empty)
         }
-
-        appLogger.info("Widget play found no text elapsedMs=\(self.elapsedMilliseconds(since: startedAt), privacy: .public)")
-        return .empty
     }
 
     @objc private func speakClipboard() {
-        _ = speakClipboardText(beepOnFailure: true)
-    }
-
-    @discardableResult
-    private func speakClipboardText(beepOnFailure: Bool) -> Bool {
-        guard let text = clipboardText() else {
-            if beepOnFailure {
-                NSSound.beep()
-            }
-            return false
-        }
-        router.speak(text, source: "clipboard")
-        return true
+        guard let text = clipboardText() else { NSSound.beep(); return }
+        widgetWindow.speakPastedText(text)
     }
 
     private func clipboardText() -> String? {
@@ -169,27 +170,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func quit() {
         NSApp.terminate(nil)
-    }
-
-    private func fastSelectionText(timeout: TimeInterval, startedAt: Date) -> String? {
-        let sourceApplication = previousApplicationTracker.lastNonGallaxyTTSApplication
-        let semaphore = DispatchSemaphore(value: 0)
-        var selectedText: String?
-
-        selectionFallbackQueue.async { [hotkeyController] in
-            selectedText = hotkeyController.currentSelectionTextFast(from: sourceApplication)
-            semaphore.signal()
-        }
-
-        let result = semaphore.wait(timeout: .now() + timeout)
-        guard result == .success else {
-            appLogger.info("Widget selection fallback timed out timeoutMs=\(Int(timeout * 1000), privacy: .public) elapsedMs=\(self.elapsedMilliseconds(since: startedAt), privacy: .public)")
-            return nil
-        }
-        return selectedText
-    }
-
-    private func elapsedMilliseconds(since start: Date) -> Int {
-        Int(Date().timeIntervalSince(start) * 1000)
     }
 }

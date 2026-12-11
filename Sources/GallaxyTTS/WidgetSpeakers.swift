@@ -3,6 +3,25 @@ import Carbon
 import QuartzCore
 import SwiftUI
 
+final class SpeakerMeter: ObservableObject {
+    @Published var level = 0.0
+}
+
+struct SpeakerStack: View {
+    @ObservedObject var meter: SpeakerMeter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let level = reduceMotion ? 0 : meter.level
+        VStack(spacing: 10) {
+            SpeakerCone(size: 64, level: level)
+            SpeakerCone(size: 58, level: level * 0.82)
+            SpeakerCone(size: 52, level: level * 0.66)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct SpeakerChevronButtonStyle: ButtonStyle {
     let active: Bool
 
@@ -11,11 +30,11 @@ struct SpeakerChevronButtonStyle: ButtonStyle {
             .foregroundStyle(chevronColor.opacity(configuration.isPressed ? 0.72 : 1))
             .contentShape(Rectangle())
             .shadow(color: GallaxyBrand.textMain.opacity(active ? 0.12 : 0.07), radius: 1, x: 0, y: 1)
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .pressFeedback(configuration.isPressed, scale: 0.94)
     }
 
     private var chevronColor: Color {
-        active ? GallaxyBrand.brandMaroon : GallaxyBrand.brandMaroon.opacity(0.86)
+        active ? GallaxyBrand.textMain : GallaxyBrand.textMain.opacity(0.86)
     }
 }
 

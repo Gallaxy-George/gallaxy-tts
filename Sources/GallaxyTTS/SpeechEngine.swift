@@ -14,7 +14,7 @@ protocol SpeechEngine: AnyObject {
     func stop()
     func pause() -> Bool
     func resume() -> Bool
-    func warmUp()
+    func warmUp() throws
     func keepWarm()
     func prepareAfterWake()
 }

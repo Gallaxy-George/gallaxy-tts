@@ -9,7 +9,7 @@ final class WidgetWindowController: NSWindowController, NSWindowDelegate {
     init(
         router: SpeechRequestRouter,
         hotkeyController: HotkeyController,
-        playHandler: @escaping () -> WidgetPlayResult?
+        playHandler: @escaping (@escaping (WidgetPlayResult) -> Void) -> Void
     ) {
         self.viewModel = GallaxyTTSWidgetViewModel(
             router: router,
@@ -19,11 +19,12 @@ final class WidgetWindowController: NSWindowController, NSWindowDelegate {
 
         let rootView = GallaxyTTSWidgetView(viewModel: viewModel)
         let hostingController = NSHostingController(rootView: rootView)
+        hostingController.sizingOptions = []
         let window = NSPanel(
             contentRect: NSRect(
                 x: 0,
                 y: 0,
-                width: GallaxyTTSWidgetViewModel.collapsedWindowWidth,
+                width: viewModel.widgetWidth,
                 height: GallaxyTTSWidgetViewModel.widgetHeight
             ),
             styleMask: [.titled, .fullSizeContentView, .resizable, .utilityWindow],
@@ -39,14 +40,9 @@ final class WidgetWindowController: NSWindowController, NSWindowDelegate {
         window.isOpaque = false
         window.hasShadow = false
         window.hidesOnDeactivate = false
-        let minimumSize = GallaxyTTSWidgetViewModel.minimumWindowSize(for: GallaxyTTSWidgetViewModel.collapsedWindowWidth)
-        window.minSize = minimumSize
-        window.contentMinSize = minimumSize
-        window.contentAspectRatio = NSSize(
-            width: GallaxyTTSWidgetViewModel.collapsedWindowWidth,
-            height: GallaxyTTSWidgetViewModel.widgetHeight
-        )
+        window.animationBehavior = .none
         window.isReleasedWhenClosed = false
+        hostingController.view.frame = NSRect(origin: .zero, size: window.frame.size)
         window.contentViewController = hostingController
         window.standardWindowButton(.closeButton)?.isHidden = true
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true
@@ -56,7 +52,7 @@ final class WidgetWindowController: NSWindowController, NSWindowDelegate {
 
         viewModel.window = window
         viewModel.applyPinnedWindowLevel()
-        viewModel.applyDrawerWindowSize(animated: false, preserveCurrentScale: false)
+        viewModel.updateWindowResizeConstraints()
         window.delegate = self
         placeWindowOnScreen()
     }
@@ -67,9 +63,21 @@ final class WidgetWindowController: NSWindowController, NSWindowDelegate {
     }
 
     override func showWindow(_ sender: Any?) {
-        viewModel.refresh()
-        super.showWindow(sender)
-        window?.makeKeyAndOrderFront(sender)
+        guard let window else { return }
+        let entering = !window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if entering { window.alphaValue = 0.84 }
+        window.makeKeyAndOrderFront(sender)
+        if entering {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.14
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                window.animator().alphaValue = 1
+            }
+        }
+    }
+
+    func speakPastedText(_ text: String) {
+        viewModel.speakText(text, source: "clipboard")
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {

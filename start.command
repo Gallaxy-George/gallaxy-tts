@@ -1,69 +1,37 @@
 #!/bin/zsh
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
-BUILT_APP_PATH="$ROOT_DIR/build/Gallaxy TTS.app"
-INSTALL_DIR="$HOME/Applications"
-APP_PATH="$INSTALL_DIR/Gallaxy TTS.app"
-BUILD_SCRIPT="$ROOT_DIR/scripts/build_app.sh"
-LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-PBS="/System/Library/CoreServices/pbs"
-SERVICE_IDENTIFIER="app.gallaxy.tts.local - Speak Selection with Gallaxy TTS - speakSelection"
+cd "$(dirname "$0")"
+built="$PWD/build/Gallaxy TTS.app"
+installed="$HOME/Applications/Gallaxy TTS.app"
+service="app.gallaxy.tts.local - Speak Selection with Gallaxy TTS - speakSelection"
 
-echo "Starting Gallaxy TTS..."
-echo
-
-if [[ ! -d "$BUILT_APP_PATH" ]]; then
-  echo "Gallaxy TTS.app was not found, so I am building it now."
-  "$BUILD_SCRIPT"
-  echo
+# A matching installation needs no copy, service refresh, Python check or build.
+if [[ -x "$installed/Contents/MacOS/Gallaxy TTS" && -d "$built" ]] &&
+   diff -qr "$built" "$installed" >/dev/null &&
+   [[ -z "$(find Sources Resources scripts config Info.plist -type f ! -name '*.pyc' -newer "$built/Contents/MacOS/Gallaxy TTS" -print -quit)" ]]; then
+  open "$installed"
+  exit 0
 fi
 
-if [[ ! -d "$BUILT_APP_PATH" ]]; then
-  echo "Could not find or build Gallaxy TTS.app."
-  echo "Expected it here:"
-  echo "$BUILT_APP_PATH"
-  echo
-  read "unused?Press Return to close this window."
+./scripts/quickstart.sh --prepare
+mkdir -p "$HOME/Applications"
+stage="$(mktemp -d "$HOME/Applications/Gallaxy TTS staging.XXXXXXXX")"
+ditto "$built" "$stage/Gallaxy TTS.app"
+codesign --verify --deep --strict "$stage/Gallaxy TTS.app"
+if [[ -e "$installed" ]]; then
+  backup="$(mktemp -d "$HOME/Applications/Gallaxy TTS backup.XXXXXXXX")"
+  mv "$installed" "$backup/"
+  echo "Previous copy saved in $backup"
+fi
+if ! mv "$stage/Gallaxy TTS.app" "$installed"; then
+  [[ -z "${backup:-}" ]] || mv "$backup/Gallaxy TTS.app" "$installed"
   exit 1
 fi
+rmdir "$stage"
 
-echo "Installing Gallaxy TTS into ~/Applications..."
-mkdir -p "$INSTALL_DIR"
-rm -rf "$APP_PATH"
-ditto "$BUILT_APP_PATH" "$APP_PATH"
-
-echo "Registering the macOS right-click Service..."
-"$LSREGISTER" -f "$APP_PATH" >/dev/null 2>&1 || true
-
-echo "Enabling Gallaxy TTS in the Services and right-click menus..."
-defaults write pbs NSServicesStatus -dict-add "$SERVICE_IDENTIFIER" '{enabled_context_menu = 1; enabled_services_menu = 1;}' || true
-"$PBS" -flush >/dev/null 2>&1 || true
-
-echo "Opening Gallaxy TTS..."
-open "$APP_PATH"
-
-echo
-echo "Gallaxy TTS is now running."
-echo "A small Gallaxy TTS window should open. You can minimize it, zoom it,"
-echo "or use the Pin button to keep it above other windows."
-echo
-echo "How to use it:"
-echo "1. Copy text, then click Play to read the clipboard."
-echo "2. Or highlight text and press Option+Space to read the selection."
-echo "3. Selection reading may ask for Accessibility permission in System Settings."
-echo "4. If an app does not expose selected text, copy the text first and click Play."
-echo
-echo "Use Stop to halt speech. Use Slower/Faster or the slider to adjust speed."
-echo
-echo "You should also see a small Gallaxy TTS icon in the macOS menu bar as a backup."
-echo "Click it for Speak Selection, Speak Clipboard, Stop Speaking, Show Widget, or Quit."
-echo
-echo "Fallback:"
-echo "Right-click highlighted text > Services > Speak Selection with Gallaxy TTS."
-echo "This also uses Accessibility selection reading; it does not simulate Cmd+C."
-echo
-echo "If the Service does not appear immediately, quit and reopen the app"
-echo "you are selecting text from. macOS refreshes Services per app."
-echo
-read "unused?Press Return to close this window."
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$installed" || true
+defaults write pbs NSServicesStatus -dict-add "$service" '{enabled_context_menu = 1; enabled_services_menu = 1;}' || true
+/System/Library/CoreServices/pbs -flush || true
+open "$installed"
+echo "Installed in ~/Applications. Copy some text, then press Command-V in Gallaxy TTS."

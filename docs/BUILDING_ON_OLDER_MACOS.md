@@ -1,49 +1,20 @@
-# Building on Older macOS Versions
+# Building on older macOS versions
 
-Gallaxy TTS targets macOS 13 and does not require the macOS 26/Tahoe SDK.
+The widget has a macOS 13 deployment target. Speech requires Apple Silicon and macOS 14 or later. An Intel Mac or a Mac on Ventura can compile the interface but cannot run Kokoro. The app has no Apple speech fallback.
 
-The app previously referenced Tahoe-only SwiftUI Liquid Glass symbols behind `#available(macOS 26.0, *)` checks. That was not enough for users building on Sequoia or older SDKs because Swift still has to resolve those symbols at compile time. The app now uses its bundled retro glass styling everywhere, so public SDKs can compile the source without compatibility stubs.
+## Build just the interface
 
-## Requirements
+Install Apple Command Line Tools with `xcode-select --install`. Use the Swift toolchain from Xcode or Command Line Tools 15 or later. The retro glass controls use bundled styling and do not require the Tahoe SDK.
 
-- macOS 13 or newer
-- Apple Xcode Command Line Tools
-- Swift toolchain from Xcode/CLT 15 or newer
+Run these commands from the repository root.
 
-Install Command Line Tools:
-
-```bash
-xcode-select --install
-```
-
-Verify the toolchain:
-
-```bash
+```sh
 xcrun --find swiftc
 xcrun --sdk macosx --show-sdk-version
-```
-
-## Build
-
-From the repository root:
-
-```bash
-scripts/build_app.sh
+./scripts/build_app.sh
 open "build/Gallaxy TTS.app"
 ```
 
-The build script compiles with a macOS 13 deployment target and creates a local `.app` bundle in `build/`.
+## Enable speech
 
-## Optional Local Neural Voice
-
-Kokoro local TTS is optional. Without it, the app can still speak using Apple's built-in speech.
-
-```bash
-scripts/download_kokoro_assets.sh
-scripts/build_app.sh
-open "build/Gallaxy TTS.app"
-```
-
-The current secure Kokoro runtime requires macOS 14 or newer, an Apple Silicon
-Mac, and Python 3.10 or newer. On macOS 13, Gallaxy TTS continues to use
-Apple's built-in local speech.
+On a supported Mac, quit the app, install Python 3.11 and run `./scripts/quickstart.sh`. See the [setup guide](../README.md#set-it-up-yourself) for details.

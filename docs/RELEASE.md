@@ -15,29 +15,7 @@ Do not commit:
 
 ## Developer install
 
-Developers can clone or download the repository, then run:
-
-```bash
-scripts/build_app.sh
-open "build/Gallaxy TTS.app"
-```
-
-Or double-click `start.command` to build, install to `~/Applications`, register the macOS Service, and launch the app.
-
-## Optional local neural voice
-
-Kokoro MLX local speech is installed outside the repository:
-
-```bash
-scripts/download_kokoro_assets.sh
-scripts/build_app.sh
-```
-
-The runtime lives in:
-
-```text
-~/Library/Application Support/Gallaxy TTS/KokoroRuntime
-```
+For a working local voice and signed app, follow the [setup guide](../README.md) and run `./scripts/quickstart.sh --prepare`. The runtime lives outside the repository in `~/Library/Application Support/Gallaxy TTS/KokoroRuntime/MLX`. Packaging alone does not install the voice.
 
 ## Release zip
 
@@ -49,7 +27,7 @@ scripts/package_release.sh
 
 The package script ad hoc signs by default. This seals the bundle for local testing, but it does not make the app trusted by Gatekeeper for public downloads.
 
-Release packages do not bundle the optional Kokoro runtime or model, so
+Release packages do not bundle the required Kokoro runtime or model, so
 locally downloaded assets cannot accidentally ship in a public zip.
 
 For a public GitHub Release that opens cleanly for most users, use a Developer ID Application certificate and notarization:

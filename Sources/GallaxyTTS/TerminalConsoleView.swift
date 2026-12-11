@@ -58,3 +58,40 @@ struct TerminalConsoleView: View {
         return active ? GallaxyBrand.textMain.opacity(0.86) : GallaxyBrand.textMuted
     }
 }
+
+struct WelcomeDisplay: View {
+    let shortcut: String
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Text("Gallaxy TTS")
+                .font(GallaxyBrand.brandFont(size: 25))
+                .foregroundStyle(GallaxyBrand.textMain)
+            VStack(spacing: 10) {
+                instruction("Read selected text", shortcut)
+                instruction("Paste and speak", "Command + V")
+            }
+            .frame(maxWidth: 298)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(GallaxyBrand.panelSurface, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(GallaxyBrand.borderSubtle))
+    }
+
+    private func instruction(_ title: String, _ keys: String) -> some View {
+        HStack {
+            Text(title)
+                .font(GallaxyBrand.bodyFont(size: 14, weight: .medium))
+                .foregroundStyle(GallaxyBrand.textMain.opacity(0.85))
+            Spacer()
+            Text(keys)
+                .font(GallaxyBrand.displayFont(size: 13, weight: .semibold))
+                .foregroundStyle(GallaxyBrand.textMain)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .frame(width: 128, height: 26)
+                .background(GallaxyBrand.brandMaroon.opacity(0.34), in: RoundedRectangle(cornerRadius: 5))
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(GallaxyBrand.brandMaroonReadable.opacity(0.6)))
+        }
+    }
+}

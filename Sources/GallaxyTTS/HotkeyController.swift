@@ -65,39 +65,25 @@ final class HotkeyController {
         return .success(())
     }
 
-    @discardableResult
-    func speakCurrentSelection() -> Bool {
-        speakCurrentSelection(from: nil, restoreApplication: nil)
+    func readQuickSelection(from application: NSRunningApplication?, completion: @escaping (String?) -> Void) {
+        guard let application else { completion(nil); return }
+        router?.readSelection(timeout: 0.3, fetch: { [selectionReader] in
+            selectionReader.readSelectionWithAccessibilityOnly(from: application)
+        }, completion: completion)
     }
 
-    func currentSelectionTextFast(from sourceApplication: NSRunningApplication?) -> String? {
-        selectionReader.readSelectionWithAccessibilityOnly(from: sourceApplication)
-    }
-
-    @discardableResult
-    func speakCurrentSelection(
-        from sourceApplication: NSRunningApplication?,
-        restoreApplication: NSRunningApplication?,
-        beepOnFailure: Bool = true
-    ) -> Bool {
-        guard accessibilityPermission.checkForSelection() else {
-            if beepOnFailure {
-                NSSound.beep()
-            }
-            return false
+    func speakCurrentSelection(from application: NSRunningApplication? = nil) {
+        guard accessibilityPermission.checkForSelection(),
+              let source = application ?? NSWorkspace.shared.frontmostApplication else {
+            NSSound.beep()
+            return
         }
-
-        guard let text = selectionReader.readSelection(
-            from: sourceApplication,
-            restoreApplication: restoreApplication
-        ) else {
-            if beepOnFailure {
-                NSSound.beep()
-            }
-            return false
+        router?.readSelection(timeout: 1, fetch: { [selectionReader] in
+            selectionReader.readSelection(from: source)
+        }) { [weak self] text in
+            guard let text else { NSSound.beep(); return }
+            self?.router?.speak(text, source: "hotkey")
         }
-        router?.speak(text, source: "hotkey")
-        return true
     }
 
     private func installEventHandler() -> OSStatus {
@@ -191,10 +177,6 @@ final class HotkeyController {
         }
 
         hotkeyLogger.info("Hotkey invoked speak shortcut=\(self.activeConfiguration?.displayLabel ?? "none", privacy: .public)")
-        let didSpeak = speakCurrentSelection()
-        if !didSpeak {
-            hotkeyLogger.error("Hotkey invocation could not read a selection")
-        }
+        speakCurrentSelection()
     }
-
 }

@@ -3,11 +3,6 @@ import Carbon
 import QuartzCore
 import SwiftUI
 
-enum DrawerResizeAnchor {
-    case left
-    case right
-}
-
 enum RightDrawerMode {
     case clips
     case hotkey
